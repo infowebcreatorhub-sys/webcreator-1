@@ -1,0 +1,74 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: webcreatorshub-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: webcreatorshub
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-change_this_password}
+      POSTGRES_DB: webcreatorshub
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - webcreatorshub-network
+
+  # Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: webcreatorshub-backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://webcreatorshub:${DB_PASSWORD:-change_this_password}@postgres:5432/webcreatorshub?schema=public
+      JWT_SECRET: ${JWT_SECRET:-your_jwt_secret_change_in_production}
+      NODE_ENV: production
+      PORT: 5000
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+    ports:
+      - "5000:5000"
+    depends_on:
+      - postgres
+    networks:
+      - webcreatorshub-network
+
+  # Frontend (Next.js)
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: webcreatorshub-frontend
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: ${API_URL:-http://localhost:5000/api}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    networks:
+      - webcreatorshub-network
+
+  # Redis (for caching - optional)
+  redis:
+    image: redis:7-alpine
+    container_name: webcreatorshub-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - webcreatorshub-network
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  webcreatorshub-network:
+    driver: bridge
